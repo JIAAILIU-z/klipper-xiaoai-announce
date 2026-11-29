@@ -1,6 +1,6 @@
-# klipper-xiaoai-announce
+# Klipper 小米音箱播报
 
-**打印完成 / 报错 / 断料 → 小爱音箱说话。**
+> `klipper-xiaoai-announce` · 打印完成 / 报错 / 断料，让小爱音箱说话
 
 走小米云 MIoT 接口，主机不需要声卡、不需要蓝牙、不需要装任何音频软件。跑在 Moonraker 旁边，一个 Python 进程 + 一个 systemd 服务就能用。
 
