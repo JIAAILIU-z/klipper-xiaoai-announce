@@ -75,8 +75,13 @@ class Notifier(object):
 
     # ------------------------------------------------------------ Moonraker
     def query(self):
-        url = "%s/printer/objects/query?print_stats&save_variables&ace" % self.mr
-        r = requests.get(url, timeout=6)
+        # save_variables 和 ace 都是可选对象：没配 [save_variables]、没有 ACE 盒子时，
+        # Moonraker 一般返回空字典（实测 200 + "ace": {}），旧版本则可能直接报错，
+        # 所以这里留一次降级，只查 print_stats 也能继续工作。
+        names = "print_stats&save_variables&ace"
+        r = requests.get("%s/printer/objects/query?%s" % (self.mr, names), timeout=6)
+        if r.status_code >= 400:
+            r = requests.get("%s/printer/objects/query?print_stats" % self.mr, timeout=6)
         r.raise_for_status()
         return r.json()["result"]["status"]
 
@@ -192,6 +197,7 @@ class Notifier(object):
                 # 启动时只记录状态，不补播历史任务
                 log("当前状态 %s（不触发）" % state)
                 log("打印机端播报开关：%s" % ("开" if self.switch_on(st) else "关"))
+                log("断料播报：%s" % ("可用（检测到 ace）" if ace else "关闭（没有 ace 对象）"))
                 if reason:
                     log("ACE 上次断料记录：%s" % reason)
                 prev, prev_reason = state, reason
