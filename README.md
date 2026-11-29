@@ -39,16 +39,22 @@ python3 -m venv ~/xiaoai-venv
 git clone https://github.com/JiaAiLiuzkj/klipper-xiaoai-announce.git ~/klipper-xiaoai-announce
 cd ~/klipper-xiaoai-announce
 
-XM_USER=你的小米账号 XM_PASS=你的密码 ~/xiaoai-venv/bin/python login.py url
+~/xiaoai-venv/bin/python login.py url
 ```
 
-如果提示需要短信验证，浏览器打开它给的链接完成验证，然后：
+按提示输入小米账号和密码。密码用 `getpass` 读，不回显，不进命令历史。
+
+如果提示需要短信验证，复制它给出的 `notificationUrl`，用任意设备的浏览器打开并完成验证，然后回到 SSH：
 
 ```bash
-XM_USER=你的小米账号 XM_PASS=你的密码 ~/xiaoai-venv/bin/python login.py wait
+~/xiaoai-venv/bin/python login.py wait
 ```
 
+`wait` 会重新问一次密码，然后每 10 秒重试一次，最长约 5 分钟。
+
 成功后会生成 `creds.json`（权限 600），里面四个值等于账号登录态，**不要提交、不要截图**。
+
+> 别用 `XM_PASS=密码 python login.py ...` 这种写法。程序支持 `XM_USER` / `XM_PASS` 环境变量是为了写脚本，手敲会整行留在 `~/.bash_history` 里，登录一次就得清一次历史。
 
 ### 3. 查设备 DID
 
