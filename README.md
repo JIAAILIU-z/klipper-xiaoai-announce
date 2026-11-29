@@ -39,7 +39,7 @@ python3 -m venv ~/xiaoai-venv
 ### 2. 拿凭据
 
 ```bash
-git clone https://github.com/JiaAiLiuzkj/klipper-xiaoai-announce.git ~/klipper-xiaoai-announce
+git clone https://github.com/JIAAILIU-z/klipper-xiaoai-announce.git ~/klipper-xiaoai-announce
 cd ~/klipper-xiaoai-announce
 
 ~/xiaoai-venv/bin/python login.py url
