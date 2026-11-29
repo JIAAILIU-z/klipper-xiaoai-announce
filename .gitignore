@@ -1,0 +1,17 @@
+# 凭据与本地配置，绝对不要提交
+creds.json
+.login_state.json
+config.ini
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+.DS_Store

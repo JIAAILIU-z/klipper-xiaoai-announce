@@ -1,0 +1,20 @@
+[Unit]
+Description=Klipper print events -> Xiaoai speaker announcement
+After=network-online.target moonraker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+# 改成实际运行服务的用户
+User=klipper
+# 改成实际安装目录
+WorkingDirectory=/home/klipper/klipper-xiaoai-announce
+ExecStart=/usr/bin/python3 /home/klipper/klipper-xiaoai-announce/announce.py
+Restart=always
+RestartSec=5
+# 日志直接进 journal
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

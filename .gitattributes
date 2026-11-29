@@ -1,0 +1,7 @@
+# 统一用 LF，避免 Windows 上提交后 Linux 端脚本带 CRLF
+* text=auto eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.ini text eol=lf
+*.service text eol=lf
+*.sh text eol=lf
