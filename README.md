@@ -2,9 +2,7 @@
 
 > `klipper-xiaoai-announce` · 打印完成 / 报错 / 断料，让小爱音箱说话
 
-走小米云 MIoT 接口，主机不需要声卡、不需要蓝牙、不需要装任何音频软件。跑在 Moonraker 旁边，一个 Python 进程 + 一个 systemd 服务就能用。
-
-小爱音箱是 **WiFi 音箱**，控制走小米云，所以可以反过来让打印机去控制一台放在客厅的音箱——这个仓库就是把这条路走通的最小实现。
+小爱音箱是 WiFi 音箱，走小米云 MIoT 接口控制。程序在 Moonraker 旁边跑一个 Python 进程，主机不需要声卡、蓝牙，也不用装音频软件。
 
 ```
 Moonraker(print_stats) ──┐
@@ -150,9 +148,9 @@ gcode: SAVE_VARIABLE VARIABLE=announce_enabled VALUE=0
   => 判定为断料，播报
 ```
 
-`ace` 对象是 [Anycubic ACE Pro 驱动](https://github.com/) 暴露的。如果你没有 ACE，这段逻辑不会触发，配置里的 `runout` 一行留着无妨。
+`ace` 对象是 [Anycubic ACE Pro 驱动](https://github.com/) 暴露的。没有 ACE 时这段不会触发，`runout` 那行留着没影响。
 
-实测中还有一个细节：断料后 `current_index` 可能已经被切走（面板换槽、驱动重设都会），所以槽号不要读 `current_index`，要从 `runout_watch.last` 的文字里取 `T数字`——代码里已经这么处理。
+断料后 `current_index` 可能已经被切走（面板换槽、驱动重设都会），槽号别读它，从 `runout_watch.last` 的文字里取 `T数字`，代码里已经这么处理。
 
 ---
 
@@ -165,9 +163,9 @@ gcode: SAVE_VARIABLE VARIABLE=announce_enabled VALUE=0
 | `code=-4 / 4` | 凭据过期，重跑 `login.py refresh` |
 | `code=70016` | 账号密码错（注意是小米账号密码，不是验证码） |
 | 登录一直要短信、提示风控 `20024` | 短时间重试太多会被限制（约 39 分钟）。等一会儿再试，别连续刷 |
-| 静音状态改不掉 | `siid2.piid2` 是云端缓存，写入不生效。**不要写"播报前解除静音"**，它只会骗你自己 |
+| 静音状态改不掉 | `siid2.piid2` 是云端缓存，写入不生效，读回来还是旧值。写"播报前解除静音"没用 |
 | 4 秒的测试打印没触发 | 轮询间隔太大，`interval` 改 2 秒 |
-| 播报完音乐自己响了 | 音箱自身行为：TTS 结束后会续播之前的音乐，与本程序无关 |
+| 播报完音乐自己响了 | 音箱行为：TTS 结束后续播之前的内容，与程序无关 |
 | 想听但怕吵 | 把 `repeat` 改 1，或把 `volume` 调低 |
 
 ## 安全与隐私
@@ -178,7 +176,7 @@ gcode: SAVE_VARIABLE VARIABLE=announce_enabled VALUE=0
 
 ## 已知限制
 
-- 依赖小米云，断网即失效；云端对部分指令"收下不回执"，只能靠听
+- 依赖小米云，断网即失效；云端对部分指令只回 `code 0` 不给执行结果，以音箱是否出声为准
 - 音箱换型号后 `siid/aiid` 可能不同，`play-text` 不一定是 `5/1`，需按 <https://miot-spec.org/miot-spec-v2/instance?type=型号urn> 查
 - 不支持播放指定歌单 / URL（这台设备就没开放）
 - 只有一台音箱；多台需要自己扩 `did` 列表
