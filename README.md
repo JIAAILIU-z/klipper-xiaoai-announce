@@ -4,6 +4,8 @@
 
 走小米云 MIoT 接口，主机不需要声卡、不需要蓝牙、不需要装任何音频软件。跑在 Moonraker 旁边，一个 Python 进程 + 一个 systemd 服务就能用。
 
+小爱音箱是 **WiFi 音箱**，控制走小米云，所以可以反过来让打印机去控制一台放在客厅的音箱——这个仓库就是把这条路走通的最小实现。
+
 ```
 Moonraker(print_stats) ──┐
                          ├─> announce.py ──> 小米云 MIoT ──> 小爱音箱
@@ -11,17 +13,6 @@ ACE(runout_watch)  ──────┘        （HTTP 轮询，2 秒一次）
 ```
 
 ---
-
-## 为什么不是现成的那些方案
-
-| 方案 | 做法 | 不适合的场景 |
-|---|---|---|
-| `klipper_voice` 等插件 | 在主机上播 mp3（mpg123/aplay） | 主机没有声卡、打印在别的房间 |
-| edge-tts + `gcode_shell_command` | 主机调 TTS 再用本机音箱放 | 同上；且要 root 权限跑 shell |
-| `pushraker` / `klipper-notify` / Moonraker apprise | 推送手机通知 | 想要"声音"，不是通知栏 |
-| `xvhuan/xiaoi` | 通用小爱 TTS 工具（node，CLI/MCP/Webhook） | 不含打印状态判定，要自己拼 Moonraker 事件 |
-
-小爱音箱是 **WiFi 音箱**，控制走小米云，所以完全可以反过来：让打印机去控制一台放在客厅的音箱。这个仓库就是把这条路走通的最小实现。
 
 ## 功能
 
