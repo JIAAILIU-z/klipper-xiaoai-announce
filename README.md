@@ -47,7 +47,7 @@ python3 -m venv ~/xiaoai-venv
 ### 2. 拿凭据
 
 ```bash
-git clone <本仓库> ~/klipper-xiaoai-announce
+git clone https://github.com/JiaAiLiuzkj/klipper-xiaoai-announce.git ~/klipper-xiaoai-announce
 cd ~/klipper-xiaoai-announce
 
 XM_USER=你的小米账号 XM_PASS=你的密码 ~/xiaoai-venv/bin/python login.py url
