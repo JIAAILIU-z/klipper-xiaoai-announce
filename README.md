@@ -45,7 +45,7 @@ cd ~/klipper-xiaoai-announce
 ~/xiaoai-venv/bin/mijiaAPI login
 ```
 
-终端里会直接画出二维码，后面还会给一条二维码图片的链接，用手机扫哪个都行。拿到**米家 APP → 扫一扫**里扫，手机上点一下确认。
+终端里会直接画出二维码，后面还会给一条二维码图片的链接。用**米家 APP → 扫一扫**扫任意一个，扫完在手机上点一下确认。
 
 登录态存在 `~/.config/mijia-api/auth.json`（权限 600），由 [mijiaAPI](https://github.com/Do1e/mijia-api) 维护：之后的请求会自动带 `deviceId` / `pass_o` / 米家 APP UA 续期，正常情况下不用再扫。只有报 `LoginError: 刷新Token失败` 时才需要重新扫一次。
 
