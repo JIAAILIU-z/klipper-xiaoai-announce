@@ -1,6 +1,6 @@
-# 凭据与本地配置，绝对不要提交
+# 登录态与本地配置，绝对不要提交
 creds.json
-.login_state.json
+auth.json
 config.ini
 
 # Python

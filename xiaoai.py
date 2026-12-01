@@ -1,26 +1,25 @@
 #!/usr/bin/env python3
-"""小爱音箱控制库（小米云 MIoT 接口）。
+"""小爱音箱控制（基于 mijiaAPI）。
 
-凭据文件（JSON）放在以下任一位置：
-  1. 环境变量 XIAOAI_CREDS 指定的路径
-  2. ~/.config/klipper-xiaoai/creds.json
+登录态由 mijiaAPI 自己管理，默认放在 ~/.config/mijia-api/auth.json：
 
-字段：
-  {"userId": 数字, "ssecurity": "...", "serviceToken": "...", "cUserId": "..."}
+  mijiaAPI login        扫码登录（终端里会画出二维码）
+  mijiaAPI -l           列出账号下的设备，用来查 did
 
-设备 DID 可在实例化时传入，或用环境变量 XIAOAI_DID，或从配置读取。
+token 快到期时 mijiaAPI 会带 deviceId / pass_o / 米家 APP UA 自动续期，
+续不动才会抛 LoginError，这时重新扫码再重启服务即可。
 """
-import json
 import os
 
-from micloud import MiCloud
+AUTH_DEFAULT = os.environ.get(
+    "MIJIA_AUTH", os.path.expanduser("~/.config/mijia-api/auth.json"))
 
-BASE = "https://api.io.mi.com/app"
-CREDS_DEFAULT = os.path.expanduser("~/.config/klipper-xiaoai/creds.json")
+SIID_SPEAKER = 2      # 音箱：piid1 音量、piid2 静音
+SIID_PLAY = 3         # 播放控制
+SIID_AI = 5           # 语音助手：aiid1 play-text
 
-SIID_SPEAKER = 2
-SIID_PLAY = 3
-SIID_AI = 5
+# 云端偶发 code=1：网关已收下指令，但不确定是否执行，当成功处理
+OK_CODES = (0, 1)
 
 
 class XiaoaiError(Exception):
@@ -28,67 +27,62 @@ class XiaoaiError(Exception):
 
 
 class Xiaoai(object):
-    def __init__(self, did=None, creds_path=None):
-        self.creds_path = creds_path or os.environ.get("XIAOAI_CREDS") or CREDS_DEFAULT
+    def __init__(self, did=None, auth_path=None):
+        self.auth_path = auth_path or AUTH_DEFAULT
         self.did = str(did or os.environ.get("XIAOAI_DID") or "").strip()
-        self._mc = None
         if not self.did:
-            raise XiaoaiError("缺少设备 DID：请在 config.ini 的 [xiaoai] did 里填写")
+            raise XiaoaiError("缺少设备 DID：在 config.ini 的 [xiaoai] did 填上，"
+                              "不知道填什么就先执行 mijiaAPI -l 看设备列表")
+        self._api = None
 
     # ---------------------------------------------------------------- 底层
     def _client(self):
-        if self._mc is None:
-            if not os.path.exists(self.creds_path):
-                raise XiaoaiError("找不到凭据文件 %s（先跑 login.py）" % self.creds_path)
-            with open(self.creds_path, encoding="utf-8") as f:
-                d = json.load(f)
-            token = d.get("serviceToken") or (d.get("cookies") or {}).get("serviceToken")
-            if not d.get("ssecurity") or not token:
-                raise XiaoaiError("凭据不完整（缺 ssecurity 或 serviceToken）")
-            mc = MiCloud()
-            mc.user_id = d["userId"]
-            mc.ssecurity = d["ssecurity"]
-            mc.service_token = token
-            mc.default_server = "cn"
-            self._mc = mc
-        return self._mc
+        if self._api is None:
+            if not os.path.exists(self.auth_path):
+                raise XiaoaiError("找不到登录态 %s，先执行 mijiaAPI login 扫码"
+                                  % self.auth_path)
+            try:
+                from mijiaAPI import mijiaAPI
+            except ImportError:
+                raise XiaoaiError("没装 mijiaAPI：pip install mijiaAPI")
+            api = mijiaAPI(self.auth_path)
+            if not api.auth_data:
+                raise XiaoaiError("登录态文件是空的，重新执行 mijiaAPI login")
+            self._api = api
+        return self._api
 
-    def _post(self, path, body):
+    def _wrap(self, func, *args):
+        from mijiaAPI import APIError, LoginError
         try:
-            raw = self._client().request(BASE + path, {"data": json.dumps(body)})
+            return func(*args)
+        except LoginError:
+            self._api = None
+            raise XiaoaiError("登录态失效，重新执行 mijiaAPI login 扫码，再重启服务")
+        except APIError as exc:
+            raise XiaoaiError("米家接口报错：%s" % exc)
         except XiaoaiError:
             raise
         except Exception as exc:
-            self._mc = None
-            raise XiaoaiError("请求异常: %s" % exc)
-        if isinstance(raw, bytes):
-            raw = raw.decode("utf-8", "replace")
-        try:
-            j = json.loads(raw)
-        except Exception:
-            raise XiaoaiError("返回无法解析: %s" % str(raw)[:100])
-        if j.get("code") != 0:
-            # -4 / 4 通常代表凭据失效
-            if j.get("code") in (-4, 4):
-                self._mc = None
-            raise XiaoaiError("接口返回 code=%s %s" % (j.get("code"), j.get("message")))
-        return j
+            self._api = None
+            raise XiaoaiError("请求异常：%s" % exc)
 
     # ---------------------------------------------------------------- 动作
     def action(self, siid, aiid, args=None):
         item = {"did": self.did, "siid": siid, "aiid": aiid}
         if args is not None:
+            # 动作入参的键是 "in"（MIoT 原生叫法）。
+            # 写成 "value" 云端会回 -704220025「Action参数个数不匹配」。
             item["in"] = args
-        j = self._post("/miotspec/action", {"params": item})
-        res = j.get("result") or {}
+        res = self._wrap(self._client().run_action, item)
         code = res.get("code")
-        if code not in (0, None):
-            raise XiaoaiError("动作执行失败 code=%s" % code)
+        if code not in OK_CODES:
+            raise XiaoaiError("动作执行失败 code=%s %s"
+                              % (code, res.get("message", "")))
         return res
 
     def play_text(self, text):
-        # 关键：in 必须是裸字符串数组 ["文本"]。
-        # 写成 [{"value": "文本"}] 云端同样返回 code 0，但设备不出声。
+        # 关键：入参必须是裸字符串数组 ["文本"]。
+        # 写成 [{"value": "文本"}] 云端同样返回 code 0，但设备不出声（踩过坑）。
         return self.action(SIID_AI, 1, [text])
 
     def play_music(self):
@@ -104,54 +98,43 @@ class Xiaoai(object):
         return self.action(SIID_PLAY, 3)
 
     # ---------------------------------------------------------------- 属性
-    def set_volume(self, value):
-        item = {"did": self.did, "siid": SIID_SPEAKER, "piid": 1, "value": int(value)}
-        j = self._post("/miotspec/prop/set", {"params": [item]})
-        for r in j.get("result") or []:
-            if r.get("code") not in (0, None):
-                raise XiaoaiError("设置音量失败 code=%s" % r.get("code"))
+    def _prop_get(self, piid):
+        item = {"did": self.did, "siid": SIID_SPEAKER, "piid": piid}
+        res = self._wrap(self._client().get_devices_prop, item)
+        if res.get("code") not in OK_CODES:
+            raise XiaoaiError("读属性失败 code=%s" % res.get("code"))
+        return res.get("value")
+
+    def _prop_set(self, piid, value):
+        item = {"did": self.did, "siid": SIID_SPEAKER, "piid": piid, "value": value}
+        res = self._wrap(self._client().set_devices_prop, item)
+        if res.get("code") not in OK_CODES:
+            raise XiaoaiError("写属性失败 code=%s" % res.get("code"))
         return True
 
+    def set_volume(self, value):
+        return self._prop_set(1, int(value))
+
     def get_volume(self):
-        item = {"did": self.did, "siid": SIID_SPEAKER, "piid": 1}
-        j = self._post("/miotspec/prop/get", {"params": [item]})
-        res = j.get("result") or []
-        if not res:
-            raise XiaoaiError("读不到音量")
-        return res[0].get("value")
+        return self._prop_get(1)
 
     def get_mute(self):
-        """注意：这个值经常是云端缓存，写入也不生效，判断"能不能出声"不要依赖它。"""
-        item = {"did": self.did, "siid": SIID_SPEAKER, "piid": 2}
-        j = self._post("/miotspec/prop/get", {"params": [item]})
-        res = j.get("result") or []
-        if not res:
-            raise XiaoaiError("读不到静音状态")
-        return bool(res[0].get("value"))
+        """True = 已静音。静音时 play-text 无声，只有按键音会响。"""
+        return bool(self._prop_get(2))
+
+    def set_mute(self, muted):
+        return self._prop_set(2, bool(muted))
 
 
-def _main():
+if __name__ == "__main__":
     import sys
 
     x = Xiaoai()
     cmd = sys.argv[1] if len(sys.argv) > 1 else "vol"
-    arg = sys.argv[2] if len(sys.argv) > 2 else ""
     if cmd == "vol":
-        print("当前音量", x.get_volume())
-    elif cmd == "setvol":
-        x.set_volume(int(arg))
-        print("已设置音量", arg)
+        print("音量", x.get_volume(), "静音", x.get_mute())
     elif cmd == "text":
-        x.play_text(arg or "测试")
+        x.play_text(sys.argv[2] if len(sys.argv) > 2 else "测试")
         print("已播报")
-    elif cmd == "music":
-        x.play_music()
-        print("已开始播放音乐")
     else:
-        print("用法: xiaoai.py [vol|setvol N|text 文本|music]")
-        return 2
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(_main())
+        print("用法: xiaoai.py [vol|text 文本]")

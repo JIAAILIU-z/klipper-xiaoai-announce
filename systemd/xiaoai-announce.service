@@ -9,7 +9,7 @@ Type=simple
 User=klipper
 # 改成实际安装目录
 WorkingDirectory=/home/klipper/klipper-xiaoai-announce
-ExecStart=/usr/bin/python3 /home/klipper/klipper-xiaoai-announce/announce.py
+ExecStart=/home/klipper/xiaoai-venv/bin/python /home/klipper/klipper-xiaoai-announce/announce.py
 Restart=always
 RestartSec=5
 # 日志直接进 journal

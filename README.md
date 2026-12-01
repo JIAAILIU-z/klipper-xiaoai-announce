@@ -2,7 +2,7 @@
 
 > `klipper-xiaoai-announce` · 打印完成 / 报错 / 断料，让小爱音箱说话
 
-小爱音箱是 WiFi 音箱，走小米云 MIoT 接口控制。程序在 Moonraker 旁边跑一个 Python 进程，主机不需要声卡、蓝牙，也不用装音频软件。
+小爱音箱是 WiFi 音箱，走米家云端接口控制（登录与调用交给 [mijiaAPI](https://github.com/Do1e/mijia-api)）。程序在 Moonraker 旁边跑一个 Python 进程，主机不需要声卡、蓝牙，也不用装音频软件。
 
 ```
 Moonraker(print_stats) ──┐
@@ -33,48 +33,31 @@ ACE(runout_watch)  ──────┘        （HTTP 轮询，2 秒一次）
 ```bash
 sudo apt install -y python3-venv
 python3 -m venv ~/xiaoai-venv
-~/xiaoai-venv/bin/pip install micloud requests
+~/xiaoai-venv/bin/pip install mijiaAPI
 ```
 
-### 2. 拿凭据
+### 2. 登录米家账号
 
 ```bash
 git clone https://github.com/JIAAILIU-z/klipper-xiaoai-announce.git ~/klipper-xiaoai-announce
 cd ~/klipper-xiaoai-announce
 
-~/xiaoai-venv/bin/python login.py url
+~/xiaoai-venv/bin/mijiaAPI login
 ```
 
-按提示输入小米账号和密码。密码用 `getpass` 读，不回显，不进命令历史。
+终端里会直接画出二维码，后面还会给一条二维码图片的链接，用手机扫哪个都行。拿到**米家 APP → 扫一扫**里扫，手机上点一下确认。
 
-如果提示需要短信验证，复制它给出的 `notificationUrl`，用任意设备的浏览器打开并完成验证，然后回到 SSH：
+登录态存在 `~/.config/mijia-api/auth.json`（权限 600），由 [mijiaAPI](https://github.com/Do1e/mijia-api) 维护：之后的请求会自动带 `deviceId` / `pass_o` / 米家 APP UA 续期，正常情况下不用再扫。只有报 `LoginError: 刷新Token失败` 时才需要重新扫一次。
 
-```bash
-~/xiaoai-venv/bin/python login.py wait
-```
-
-`wait` 会重新问一次密码，然后每 10 秒重试一次，最长约 5 分钟。
-
-成功后会生成 `creds.json`（权限 600），里面四个值等于账号登录态，**不要提交、不要截图**。
-
-> 别用 `XM_PASS=密码 python login.py ...` 这种写法。程序支持 `XM_USER` / `XM_PASS` 环境变量是为了写脚本，手敲会整行留在 `~/.bash_history` 里，登录一次就得清一次历史。
+二维码 5 分钟有效，超时就重跑一遍命令。
 
 ### 3. 查设备 DID
 
 ```bash
-~/xiaoai-venv/bin/python - <<'EOF'
-import json, os
-from micloud import MiCloud
-d = json.load(open(os.path.expanduser("~/klipper-xiaoai-announce/creds.json")))
-mc = MiCloud()
-mc.user_id, mc.ssecurity, mc.service_token = d["userId"], d["ssecurity"], d["serviceToken"]
-mc.default_server = "cn"
-for dev in mc.get_devices():
-    print(dev.get("did"), dev.get("name"), dev.get("model"))
-EOF
+~/xiaoai-venv/bin/mijiaAPI -l
 ```
 
-把音箱那一行的 `did` 记下来（纯数字）。
+找到音箱那一行，把 `did`（纯数字）记下来。
 
 ### 4. 配置
 
@@ -101,6 +84,8 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now xiaoai-announce
 journalctl -u xiaoai-announce -f
 ```
+
+`ExecStart` 里的 python 要指向 venv（`~/xiaoai-venv/bin/python`），系统自带的 python3 里没有 mijiaAPI。
 
 ---
 
@@ -167,11 +152,10 @@ gcode: SAVE_VARIABLE VARIABLE=announce_enabled VALUE=0
 
 | 现象 | 原因 / 处理 |
 |---|---|
-| 日志显示"播报：xxx"，音箱没声音 | 99% 是 TTS 参数格式。`in` 必须是裸字符串数组 `["文本"]`，写成 `[{"value": "文本"}]` 云端照样返回 `code 0` 但设备不出声 |
-| `code=-6 invalid request` | 请求体没套 `{"params": ...}` |
-| `code=-4 / 4` | 凭据过期，重跑 `login.py refresh` |
-| `code=70016` | 账号密码错（注意是小米账号密码，不是验证码） |
-| 登录一直要短信、提示风控 `20024` | 短时间重试太多会被限制（约 39 分钟）。等一会儿再试，别连续刷 |
+| 日志显示"播报：xxx"，音箱没声音 | 99% 是 TTS 参数格式。动作入参必须是裸字符串数组 `["文本"]`，写成 `[{"value": "文本"}]` 云端照样返回 `code 0` 但设备不出声 |
+| `-704220025 Action参数个数不匹配` | 执行动作时入参的键名是 `in`，不是 `value`（属性读写才用 `value`） |
+| `LoginError: 刷新Token失败，请重新登录` | 登录态彻底过期，重跑 `mijiaAPI login` 扫码，然后重启服务 |
+| `piid` 读写报 `code=-704042011` | 设备不支持该属性，或 `siid/piid` 与型号不符，按 <https://miot-spec.org/miot-spec-v2/instance> 查 |
 | 静音状态改不掉 | `siid2.piid2` 是云端缓存，写入不生效，读回来还是旧值。写"播报前解除静音"没用 |
 | 4 秒的测试打印没触发 | 轮询间隔太大，`interval` 改 2 秒 |
 | 播报完音乐自己响了 | 音箱行为：TTS 结束后续播之前的内容，与程序无关 |
@@ -179,9 +163,9 @@ gcode: SAVE_VARIABLE VARIABLE=announce_enabled VALUE=0
 
 ## 安全与隐私
 
-- `creds.json`（userId/ssecurity/serviceToken/cUserId）等于小米账号登录态，能控制账号下所有设备。权限设 600，别进 git（`.gitignore` 已排除）
-- `login.py` 不会把密码写盘；`wait` 阶段需要密码时重新询问
-- 本程序只调 `miotspec` 的四个接口（读/写属性、执行动作），不拉取任何对话记录、不上传任何打印数据
+- `~/.config/mijia-api/auth.json` 是米家账号的登录态，等于账号密码，能控制账号下所有设备。权限保持 600，别提交、别截图
+- 扫码过程不经过本程序，密码也不用交给它；登录态由 mijiaAPI 维护，它只做搬运
+- 本程序只调 `miotspec` 的属性读写和 `play-text`，不拉取对话记录、不上传打印数据
 
 ## 已知限制
 
